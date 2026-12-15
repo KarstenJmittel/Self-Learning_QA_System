@@ -26,4 +26,4 @@ jobs:
         run: python -m compileall -q app.py core tests
 
       - name: Run platform unit tests
-        run: pytest tests -v
+        run: python -m pytest tests -v
