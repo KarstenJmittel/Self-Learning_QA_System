@@ -1,5 +1,3 @@
-"""Gemini LLM engine using google-genai SDK with structured JSON output and self-learning memory."""
-
 from __future__ import annotations
 
 import json
@@ -64,7 +62,6 @@ def _generate_with_retry(
     contents: str,
     config: types.GenerateContentConfig,
 ):
-    """Call Gemini with short backoff on 503/429 and model fallback on transient unavailability."""
     models = list(dict.fromkeys([DEFAULT_MODEL, *FALLBACK_MODELS]))
     last_exc: Exception | None = None
     for model_name in models:
@@ -88,7 +85,6 @@ def _generate_with_retry(
 
 
 def load_fix_history(memory_path: Path = DEFAULT_MEMORY_PATH) -> list[dict]:
-    """Load verified bug-fix history from JSON."""
     if not memory_path.is_file():
         return []
     try:
@@ -103,7 +99,6 @@ def retrieve_relevant_fixes(
     memory_path: Path = DEFAULT_MEMORY_PATH,
     limit: int = 3,
 ) -> list[dict]:
-    """Retrieve the most relevant past verified bug-fix patterns as few-shot context."""
     history = load_fix_history(memory_path)
     if not history:
         return []
@@ -131,7 +126,6 @@ def save_verified_fix(
     patched_code: str,
     memory_path: Path = DEFAULT_MEMORY_PATH,
 ) -> dict:
-    """Persist a sandbox-verified fix into memory/fix_history.json."""
     memory_path.parent.mkdir(parents=True, exist_ok=True)
     history = load_fix_history(memory_path)
     entry = {
@@ -184,7 +178,6 @@ def analyze_project_findings(
     static_summary: dict,
     memory_path: Path = DEFAULT_MEMORY_PATH,
 ) -> list[dict]:
-    """Use Gemini structured JSON output to detect logical and security bugs."""
     client = _get_client()
     root = Path(project_dir).resolve()
     sources = _read_project_sources(root)
@@ -219,7 +212,6 @@ def generate_unit_tests(
     project_dir: str | Path,
     findings: list[dict] | None = None,
 ) -> GeneratedTestsResponse:
-    """Generate additional pytest unit tests covering edge cases and incomplete functions."""
     client = _get_client()
     root = Path(project_dir).resolve()
     sources = _read_project_sources(root)
@@ -230,6 +222,8 @@ def generate_unit_tests(
         "- Target edge cases (empty inputs, negative values, boundary values) and incomplete functions.\n"
         "- Import directly from the project modules as they exist in the workspace root.\n"
         "- Do NOT use network calls or external services.\n"
+        "- If project modules import third-party packages (e.g. aiopg, aiohttp, flask, sqlalchemy), "
+        "mock them cleanly using unittest.mock.MagicMock and sys.modules.setdefault before importing.\n"
         "- Return valid, runnable pytest code in `test_code`.\n\n"
         f"Known Findings:\n{json.dumps(findings or [], indent=2)}\n\n"
         f"Project Source Files:\n{sources}"
@@ -254,7 +248,6 @@ def suggest_fix_for_failures(
     findings: list[dict] | None = None,
     memory_path: Path = DEFAULT_MEMORY_PATH,
 ) -> FixSuggestionResponse:
-    """Analyze failed pytest tracebacks and return a complete patched file."""
     client = _get_client()
     root = Path(project_dir).resolve()
     target_path = (root / target_file).resolve()

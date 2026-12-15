@@ -1,5 +1,3 @@
-"""Static analysis runner using ruff, bandit, radon, and pylint."""
-
 from __future__ import annotations
 
 import json
@@ -71,7 +69,6 @@ def _collect_py_files(root: Path) -> list[str]:
 
 
 def run_static_analysis(project_dir: str | Path) -> StaticAnalysisResult:
-    """Run ruff, bandit, radon, and pylint duplicate-code on the target project."""
     root = Path(project_dir).resolve()
     result = StaticAnalysisResult()
     py_files = _collect_py_files(root)

@@ -1,5 +1,3 @@
-"""AST-based Python project parser supporting local folders, uploads, and GitHub URLs."""
-
 from __future__ import annotations
 
 import ast
@@ -69,7 +67,6 @@ class ParsedProject(BaseModel):
 
 
 def _is_incomplete_body(body: list[ast.stmt]) -> bool:
-    """Detect stub functions that only contain docstring/pass/Ellipsis/NotImplementedError."""
     meaningful = []
     for stmt in body:
         if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
@@ -174,7 +171,6 @@ def parse_project_directory(
     source_type: str = "local",
     is_temp_copy: bool = False,
 ) -> ParsedProject:
-    """Parse all Python files and requirements.txt inside a directory."""
     root = Path(project_dir).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Project directory not found: {root}")
@@ -193,7 +189,6 @@ def parse_project_directory(
 
 
 def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
-    """Extract a zip archive while preventing ZipSlip path traversal."""
     dest_resolved = dest_dir.resolve()
     with zipfile.ZipFile(zip_path, "r") as zf:
         for member in zf.infolist():
@@ -204,7 +199,6 @@ def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> None:
 
 
 def load_from_uploaded_files(uploaded_files: list) -> ParsedProject:
-    """Load an uploaded .zip archive or one/more .py/requirements.txt files into a temp dir."""
     if not uploaded_files:
         raise ValueError("No files were uploaded.")
 
@@ -242,7 +236,6 @@ def load_from_uploaded_files(uploaded_files: list) -> ParsedProject:
 
 
 def load_from_github_url(repo_url: str) -> ParsedProject:
-    """Shallow-clone a public GitHub repository into an isolated temp directory."""
     url = repo_url.strip()
     if not re.match(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$", url):
         raise ValueError("Please enter a valid https://github.com/<owner>/<repo> URL.")

@@ -1,5 +1,3 @@
-"""Existing unit tests for billing.py (some fail due to bugs)."""
-
 import pytest
 
 from billing import (
@@ -10,12 +8,10 @@ from billing import (
 
 
 def test_calculate_discounted_total_standard():
-    # 20% off $100 should be $80.00
     assert calculate_discounted_total(100.0, 20.0) == 80.0
 
 
 def test_calculate_discounted_total_zero():
-    # 0% off $50 should be $50.00
     assert calculate_discounted_total(50.0, 0.0) == 50.0
 
 
@@ -24,7 +20,6 @@ def test_calculate_average_order_value_non_empty():
 
 
 def test_calculate_average_order_value_empty():
-    # Should gracefully return 0.0 instead of raising ZeroDivisionError
     assert calculate_average_order_value([]) == 0.0
 
 

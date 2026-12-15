@@ -1,5 +1,3 @@
-"""Quality report generator producing downloadable Markdown and JSON reports."""
-
 from __future__ import annotations
 
 import json
@@ -22,7 +20,6 @@ def build_report_dict(
     after_sandbox: SandboxResult | None,
     applied_fix: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Assemble all QA metrics and findings into a structured dictionary."""
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "project": {
@@ -42,7 +39,6 @@ def build_report_dict(
 
 
 def generate_json_report(**kwargs: Any) -> str:
-    """Return a formatted JSON quality report."""
     payload = build_report_dict(**kwargs)
     return json.dumps(payload, indent=2)
 
@@ -56,7 +52,6 @@ def generate_markdown_report(
     after_sandbox: SandboxResult | None,
     applied_fix: dict[str, Any] | None,
 ) -> str:
-    """Return a formatted Markdown quality report."""
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines: list[str] = [
         f"# AI Quality Assurance Report: `{project.project_name}`",
@@ -150,7 +145,6 @@ def generate_pdf_report(
     after_sandbox: SandboxResult | None,
     applied_fix: dict[str, Any] | None,
 ) -> bytes:
-    """Render a clean, human-readable PDF quality assurance report."""
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()

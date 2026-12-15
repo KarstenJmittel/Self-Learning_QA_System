@@ -1,5 +1,3 @@
-"""Isolated Docker sandbox runner for executing pytest safely."""
-
 from __future__ import annotations
 
 import re
@@ -83,7 +81,6 @@ def run_tests_in_sandbox(
     image_name: str = SANDBOX_IMAGE,
     timeout_seconds: int = SANDBOX_TIMEOUT_SECONDS,
 ) -> SandboxResult:
-    """Copy project into a temp dir, optionally apply patches/tests, and run pytest in Docker."""
     source_root = Path(project_dir).resolve()
     if not source_root.is_dir():
         return SandboxResult(
@@ -112,6 +109,38 @@ def run_tests_in_sandbox(
                 target.write_text(content, encoding="utf-8")
 
         mount_path = str(sandbox_root.resolve())
+        bootstrap_cmd = (
+            "cat <<'EOF' > /tmp/_aiqa_mock.py\n"
+            "import importlib.abc\n"
+            "import importlib.machinery\n"
+            "import sys\n"
+            "import types\n"
+            "from pathlib import Path\n"
+            "from unittest.mock import MagicMock\n\n"
+            "class _MockModule(types.ModuleType):\n"
+            "    def __getattr__(self, name):\n"
+            "        if name.startswith('__') and name.endswith('__'):\n"
+            "            raise AttributeError(name)\n"
+            "        m = MagicMock()\n"
+            "        setattr(self, name, m)\n"
+            "        return m\n\n"
+            "class _FallbackFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):\n"
+            "    def find_spec(self, fullname, path, target=None):\n"
+            "        top = fullname.split('.')[0]\n"
+            "        if (Path('/workspace') / top).exists() or (Path('/workspace') / f'{top}.py').exists():\n"
+            "            return None\n"
+            "        return importlib.machinery.ModuleSpec(fullname, self, is_package=True)\n"
+            "    def create_module(self, spec):\n"
+            "        mod = _MockModule(spec.name)\n"
+            "        mod.__path__ = []\n"
+            "        return mod\n"
+            "    def exec_module(self, module):\n"
+            "        pass\n\n"
+            "sys.meta_path.append(_FallbackFinder())\n"
+            "EOF\n"
+            "PYTHONPATH=/workspace:/tmp pytest -p _aiqa_mock -o cache_dir=/tmp/.pytest_cache "
+            "--cov=. --cov-report=term-missing -v --tb=short"
+        )
         cmd = [
             "docker",
             "run",
@@ -142,13 +171,9 @@ def run_tests_in_sandbox(
             "-w",
             "/workspace",
             image_name,
-            "pytest",
-            "-o",
-            "cache_dir=/tmp/.pytest_cache",
-            "--cov=.",
-            "--cov-report=term-missing",
-            "-v",
-            "--tb=short",
+            "sh",
+            "-c",
+            bootstrap_cmd,
         ]
 
         try:

@@ -1,7 +1,7 @@
-"""Self-Learning AI System for Intelligent Software Testing and Bug Detection."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import streamlit as st
@@ -30,6 +30,7 @@ from core.static_analyzer import StaticAnalysisResult, run_static_analysis
 
 APP_ROOT = Path(__file__).resolve().parent
 DEMO_PROJECT_DIR = APP_ROOT / "sample_buggy_project"
+LOGO_PATH = APP_ROOT / "assets" / "logo.svg"
 
 st.set_page_config(
     page_title="AI QA Platform",
@@ -71,6 +72,37 @@ def _reset_analysis_state() -> None:
 def _severity_label(sev: str) -> str:
     labels = {"High": "HIGH", "Medium": "MEDIUM", "Low": "LOW"}
     return labels.get(sev, sev.upper())
+
+
+def _get_relevant_target_files(
+    project: ParsedProject,
+    before_res: SandboxResult | None,
+    static_res: StaticAnalysisResult | None,
+    llm_findings: list[dict] | None,
+) -> list[str]:
+    non_test_files = [
+        f.relative_path
+        for f in project.files
+        if not Path(f.relative_path).name.startswith("test_")
+    ] or [f.relative_path for f in project.files]
+
+    tb_text = ""
+    if before_res:
+        tb_text = before_res.tracebacks or before_res.raw_output or ""
+
+    finding_files: set[str] = set()
+    for item in llm_findings or []:
+        if item.get("file"):
+            finding_files.add(str(item["file"]).replace("\\", "/"))
+    if static_res:
+        for issue in (*static_res.bandit_issues, *static_res.ruff_issues):
+            if issue.get("file"):
+                finding_files.add(str(issue["file"]).replace("\\", "/"))
+
+    tb_hits = [p for p in non_test_files if p in tb_text]
+    finding_hits = [p for p in non_test_files if p in finding_files and p not in tb_hits]
+    filtered = tb_hits + finding_hits
+    return filtered or non_test_files
 
 
 def _render_hero(
@@ -147,7 +179,14 @@ def _render_hero(
 _init_session_state()
 
 with st.sidebar:
-    st.markdown("### :material/shield_lock: AI QA Platform")
+    col_logo, col_title = st.columns([1, 3], vertical_alignment="center")
+    with col_logo:
+        if LOGO_PATH.is_file():
+            st.image(str(LOGO_PATH), width=52)
+    with col_title:
+        st.html(
+            '<div style="font-size:26px;font-weight:800;letter-spacing:-0.02em;color:#f8fafc;line-height:1.1;">AI QA Platform</div>'
+        )
     st.caption("Autonomous QA & self-healing sandbox")
 
     project: ParsedProject | None = st.session_state["parsed_project"]
@@ -160,15 +199,15 @@ with st.sidebar:
             st.badge("Awaiting project", icon=":material/pending:", color="gray")
             st.caption("Select a project in Tab 1 to start.")
 
-    history = load_fix_history(DEFAULT_MEMORY_PATH)
-    st.metric("Verified fixes in memory", len(history), border=True)
-
-    with st.container(border=True):
-        st.markdown("**Isolation guarantees**")
-        st.caption(
-            "Original files are never edited. Every test run executes in an offline, "
-            "read-only Docker container (`--network none`, `--cap-drop ALL`, 30s timeout)."
+    if not os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("GEMINI_API_KEY") == "your_key_here":
+        entered_key = st.text_input(
+            "Gemini API key",
+            type="password",
+            placeholder="Paste GEMINI_API_KEY...",
+            help="Required for AI analysis, test generation, and fix suggestions.",
         )
+        if entered_key.strip():
+            os.environ["GEMINI_API_KEY"] = entered_key.strip()
 
 _render_hero(
     st.session_state["parsed_project"],
@@ -542,15 +581,16 @@ with tab4:
             "only inside a temporary directory (`tempfile.TemporaryDirectory`) and verified in Docker."
         )
 
-        non_test_files = [
-            f.relative_path
-            for f in project.files
-            if not Path(f.relative_path).name.startswith("test_")
-        ] or [f.relative_path for f in project.files]
+        target_options = _get_relevant_target_files(
+            project,
+            st.session_state.get("before_sandbox"),
+            st.session_state.get("static_result"),
+            st.session_state.get("llm_findings"),
+        )
 
         col_sel, col_btn = st.columns([2, 1], vertical_alignment="bottom")
         with col_sel:
-            target_file = st.selectbox("Target file to patch", non_test_files)
+            target_file = st.selectbox("Target file to patch", target_options)
         with col_btn:
             generate_fix_clicked = st.button(
                 "Generate AI fix",
@@ -636,6 +676,7 @@ with tab4:
                             st.session_state["memory_saved_msg"] = (
                                 "All tests passed in sandbox! Verified fix saved to `memory/fix_history.json`."
                             )
+                        st.rerun()
 
         after_res: SandboxResult | None = st.session_state["after_sandbox"]
         if after_res:
